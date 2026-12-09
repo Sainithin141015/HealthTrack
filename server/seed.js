@@ -1,6 +1,6 @@
 import { openDatabase } from './db.js';
 
-const db = openDatabase(process.env.DATABASE_PATH ?? 'data/healthtrack.sqlite');
+const db = openDatabase(process.env.DATABASE_PATH ?? 'data/healthtrack-demo.sqlite');
 const rows = [
   [12, 'Mild headache after a long workday', 3],
   [10, 'Fatigue in the afternoon', 5],

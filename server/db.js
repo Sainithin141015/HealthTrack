@@ -1,6 +1,7 @@
 import { DatabaseSync } from 'node:sqlite';
 import { mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
+import { initializeCare } from './care-schema.js';
 
 export function openDatabase(path) {
   if (path !== ':memory:') mkdirSync(dirname(path), { recursive: true });
@@ -18,5 +19,6 @@ export function openDatabase(path) {
     CREATE INDEX IF NOT EXISTS symptom_patient_time
       ON symptom_logs(patientId, timestamp, id);
   `);
+  initializeCare(db);
   return db;
 }

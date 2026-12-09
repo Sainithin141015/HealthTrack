@@ -8,11 +8,13 @@
     "dev": "vite",
     "seed": "node server/seed.js",
     "test": "node --test tests/*.test.js",
-    "test:browser": "npm run build && playwright test"
+    "test:browser": "npm run build && playwright test",
+    "demo": "node server/index.js --demo"
   },
   "type": "module",
   "dependencies": {
     "express": "^5.3.0",
+    "express-rate-limit": "^8.7.5",
     "lucide-react": "^1.89.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
