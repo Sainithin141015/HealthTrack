@@ -13,12 +13,12 @@ test('stores five entries, retrieves ordered patient history, and validates inpu
   let db = openDatabase(path);
   const insert = db.prepare('INSERT INTO symptom_logs (patientId, description, severity, timestamp) VALUES (?, ?, ?, ?)');
   for (const day of [3, 1, 5, 2, 4]) {
-    insert.run('alice', `Symptom ${day}`, day, `2026-12-0${day}T12:00:00.000Z`);
+    insert.run('demo:alice', `Symptom ${day}`, day, `2026-12-0${day}T12:00:00.000Z`);
   }
-  insert.run('bob', 'Separate patient', 8, '2026-12-01T12:00:00.000Z');
+  insert.run('demo:bob', 'Separate patient', 8, '2026-12-01T12:00:00.000Z');
   db.close();
   db = openDatabase(path);
-  const server = createApp(db).listen(0, '127.0.0.1');
+  const server = createApp(db, { allowDemo: true }).listen(0, '127.0.0.1');
   try {
     await once(server, 'listening');
     const url = `http://127.0.0.1:${server.address().port}`;
@@ -40,7 +40,7 @@ test('stores five entries, retrieves ordered patient history, and validates inpu
       [{ severity: 11 }, /severity/i],
       [{ severity: 1.5 }, /severity/i],
       [{ severity: '5' }, /severity/i],
-      [{ patientId: 'invalid id' }, /patient/i],
+      [{ patientId: 'invalid id' }, /journal ID/i],
     ]) {
       const response = await post(input);
       assert.equal(response.status, 400);

@@ -1,7 +1,7 @@
 import { test, expect } from '@playwright/test';
 
 test('logs symptoms, handles failures, plots daily averages and isolates patient records', async ({ page }) => {
-  await page.goto('/');
+  await page.goto('/?demo=demo');
   const description = page.getByLabel('Symptom description');
   const save = page.getByRole('button', { name: 'Save symptom' });
   await save.click();
@@ -25,7 +25,7 @@ test('logs symptoms, handles failures, plots daily averages and isolates patient
   await page.unroute('**/api/symptoms');
 
   await save.click();
-  await expect(page.getByRole('status')).toContainText('Symptom logged successfully');
+  await expect(page.locator('.feedback')).toContainText('Symptom logged successfully');
   await expect(description).toHaveValue('');
   await description.fill('Fatigue after lunch');
   await page.getByRole('radio', { name: '7', exact: true }).check();
@@ -38,8 +38,11 @@ test('logs symptoms, handles failures, plots daily averages and isolates patient
   await page.reload();
   await expect(rows).toHaveCount(2);
 
+  await page.getByRole('button', { name: 'Open patient journal' }).click();
+  await expect(page.getByText('You’re already viewing demo.')).toBeVisible();
   await page.getByLabel('Patient ID').fill('another-patient');
   await page.getByRole('button', { name: 'Open patient journal' }).click();
+  await expect(page.getByText('Opened journal another-patient.')).toBeVisible();
   await expect(page.getByText('No symptoms logged for this patient yet.')).toBeVisible();
   await page.setViewportSize({ width: 375, height: 812 });
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(375);

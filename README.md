@@ -1,6 +1,6 @@
 # HealthTrack
 
-HealthTrack is a patient symptom journal. Patients can log symptoms, review their history, and show a clinician their 30-day severity trend during an appointment.
+HealthTrack is a symptom journal with patient–doctor connections. Patients record symptoms, see changes in severity over time, and choose which records to share with a connected doctor. Doctors can review shared updates, see trends from shared entries, and reply in the conversation attached to each update.
 
 ## Run locally
 
@@ -10,37 +10,57 @@ Requires Node.js 24 or later.
 git clone https://github.com/Sainithin141015/HealthTrack.git
 cd HealthTrack
 npm ci
-npm run seed
 npm run build
 npm start
 ```
 
-Open http://127.0.0.1:3000. The app starts on the `demo` patient. Seeding is optional and adds nine fictional entries the first time it runs for an empty demo journal. Use the patient ID field to open a separate journal. IDs can contain 1–64 letters, numbers, underscores, or hyphens.
+Open http://127.0.0.1:3000. Create a fictional patient account and a fictional doctor account. Use separate browser profiles or a regular window and an incognito window to keep both sessions open.
 
-The server binds to localhost by default. This project is a local demonstration for fictional data. A patient ID selects a journal, and anyone with access to the running app can open any journal by ID. Provider review is done by showing the screen during a visit. Use fictional data when recording or sharing the demo.
+To try the sample journal as well, stop the running app and run the following commands:
 
-For frontend development, run `npm start` in one terminal and `npm run dev` in another. Open the URL Vite prints. Vite proxies API calls to port 3000. The SQLite file lives at `data/healthtrack.sqlite` by default. Set `DATABASE_PATH` to use a separate file.
+```sh
+npm run seed
+npm run demo
+```
 
-## How it works
+Select **Open demo journal** to see nine fictional entries. Use the arrow to open a different sample journal by ID. The demo shows which journal is open or confirms that you already have it open. Account registration and dashboards also work in demo mode.
 
-- **Storage**. SQLite stores each entry with its patient ID, description, integer severity, and UTC timestamp. An index on patient ID, timestamp, and ID supports ordered lookups. The ID breaks ties when two entries arrive in the same millisecond.
-- **Validation**. Express trims the description and validates its length and severity before inserting. The form checks required fields and keeps the draft after network or server errors so the patient can retry.
-- **Trend**. The chart groups entries into the current UTC day and the previous 29 UTC days. Each point is the arithmetic mean for that day. Days without logs appear as gaps. The average severity card averages individual entries over the same window.
-- **Navigation**. The active patient appears above the dashboard. Opening another patient loads that journal separately. The history table puts the oldest entries first.
+For frontend development, run `npm start` in one terminal and `npm run dev` in a second. Open the URL Vite prints. The Vite server proxies API requests to port 3000.
+
+## Patient and doctor workflow
+
+1. Register with the **Doctor** role and fill in the specialty and optional workplace and bio.
+2. Register in another browser session with the **Patient** role. Open **Find a doctor**, review the profile, and request a connection. The **Care team** page shows the request status.
+3. In the doctor dashboard, open **Patient connections** and accept or decline the request.
+4. In the patient dashboard, log symptoms and optionally save medical history under **Health profile**. Open the accepted connection under **Care team**, select **Share health update**, and choose the symptom entries, optional saved history, or health note to send.
+5. In the doctor dashboard, select **View patient** and open the shared update. Review the data and use **Send reply**. Both people can keep replying in the same conversation. Use **Refresh** to check for new updates or replies.
+
+## Key decisions
+
+- **Patient journal**. SQLite stores descriptions, integer severity from 1 to 10, and UTC timestamps. The history query sorts oldest first and uses the entry ID to break timestamp ties. The React form preserves the draft when submission fails.
+- **Trends**. The chart shows one arithmetic mean per day across the current UTC date and the preceding 29 dates. Days without entries are gaps. The doctor’s chart uses distinct entries shared with that doctor. Sharing the same entry in multiple updates counts it once.
+- **Accounts**. Roles are stored on the account and checked on the server. Passwords use salted scrypt hashes. Sessions use opaque tokens in HTTP-only, same-site cookies, and the server stores only token hashes. Sessions expire after seven days, and sign-out revokes the active token.
+- **Sharing**. An accepted connection enables a patient to send an update. The connection alone grants no access to the private journal. The doctor sees selected symptom entries, the patient’s note, and a snapshot of medical history if the patient includes it. Only the two participants can open or reply to that update.
+- **Local data**. Normal mode uses `data/healthtrack.sqlite`; the optional demo uses `data/healthtrack-demo.sqlite`. The server adds new tables to existing database files and preserves prior rows. Older unsigned journal IDs are not automatically linked to registered accounts. `DATABASE_PATH` overrides the database path.
+- **Demo scope**. Use fictional data. Doctor registrations are self-reported, and the app binds to localhost by default. `SECURE_COOKIES=1` enables secure cookies when running behind HTTPS.
 
 ## API
 
-| Method and path | Response |
-| --- | --- |
-| `POST /api/symptoms` | Accepts JSON with `patientId`, `description`, and integer `severity` from 1 to 10. Returns `201` with `message` and `log`, or `400` with a validation message. The server assigns the timestamp. |
-| `GET /api/patients/:patientId/symptoms` | Returns `200` with `{ "logs": [...] }` ordered by ascending timestamp and ID. An unused patient ID returns an empty list. |
+Account sign-in and registration return a session cookie. Signed-in patients may read and write only their own journal. Care routes also verify the role and connection or thread membership.
 
-```sh
-curl http://127.0.0.1:3000/api/symptoms \
-  -H 'Content-Type: application/json' \
-  -d '{"patientId":"demo","description":"Headache after breakfast","severity":4}'
-curl http://127.0.0.1:3000/api/patients/demo/symptoms
-```
+| Method and path | Purpose |
+| --- | --- |
+| `GET /api/auth/session` | Get the current account and demo availability. |
+| `POST /api/auth/register`, `/login`, `/logout` | Register or sign in by role, or sign out. |
+| `POST /api/symptoms` | Submit `description` and integer `severity`; returns `201` with the saved log. Anonymous demo submissions also provide a demo `patientId`. |
+| `GET /api/patients/:patientId/symptoms` | Read the signed-in patient’s journal, sorted oldest first, or a sample journal in demo mode. |
+| `GET /api/care/doctors` | List doctor profiles and request statuses for a patient. |
+| `GET/POST /api/care/connections` | List connections or request a doctor connection. |
+| `PUT /api/care/connections/:id` | Accept or decline an incoming request as its recipient. |
+| `PUT /api/care/medical-history` | Save the patient’s private medical history. |
+| `GET/POST /api/care/connections/:id/shares` | List health updates or send a new one. |
+| `GET /api/care/shares/:id` | Read a shared update and replies. |
+| `POST /api/care/shares/:id/replies` | Reply to an update as one of its participants. |
 
 ## Verification
 
@@ -50,12 +70,12 @@ npx playwright install chromium
 npm run test:browser
 ```
 
-Set `CHROMIUM_PATH` to use an installed Chromium executable. The API tests reopen a temporary SQLite database to verify persistence, five distinct timestamps, ordering, patient isolation, and validation. The trend test checks date boundaries, gaps, and averages. Playwright checks the built app with an in-memory database, exercises successful saves and both server and network failures, checks the plotted daily average and history, reloads the app, switches patients, and checks the mobile layout for horizontal overflow.
+Set `CHROMIUM_PATH` to use an installed Chromium executable. Automated tests cover the journal, trend math, authentication, connection decisions, explicit sharing, and authorization. Browser tests cover the demo arrow, submission failures, patient and doctor dashboards, sending selected records, and reading a reply.
 
 ## Demo
 
-See [DEMO.md](DEMO.md) for a screen-share walkthrough and a short code tour.
+[DEMO.md](DEMO.md) contains a narrated screen-share outline and a short code tour.
 
 ## AI usage
 
-OpenAI Codex helped implement the SQLite model, Express API, React dashboard, trend chart, automated tests, and documentation. Codex verified the production build and ran the API, trend, and Chromium tests. The tests use fictional data.
+OpenAI Codex helped implement the SQLite model, Express API, React dashboards, trend charts, and tests. It also updated the documentation. Codex verified the production build, ran the API and trend tests, and exercised the full patient and doctor flow in Chromium with fictional accounts and records.
