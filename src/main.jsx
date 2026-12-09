@@ -1,211 +1,150 @@
-import React, { useEffect, useState } from 'react';
+import React, { useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { Activity, ArrowRight, CalendarDays, ChartNoAxesCombined, ClipboardList, HeartPulse, Plus, UserRound } from 'lucide-react';
-import { dailyAverages } from './trends.js';
+import { ArrowRight, ClipboardList, HeartPulse, LogOut, ShieldCheck, Stethoscope, UserRound, Users } from 'lucide-react';
+import { Journal } from './journal.jsx';
+import { CareInbox, Directory, Feedback, PatientProfile, Resource, useAction, useResource } from './care.jsx';
+import { send } from './api.js';
 import './style.css';
 
-const dateLabel = new Intl.DateTimeFormat('en', { month: 'short', day: 'numeric', timeZone: 'UTC' });
-const timeLabel = new Intl.DateTimeFormat('en', {
-  dateStyle: 'medium', timeStyle: 'short', timeZone: 'UTC',
-});
-
-async function request(url, options, fallback) {
-  const response = await fetch(url, options).catch(() => {
-    throw new Error('Could not connect. Check your connection and try again.');
-  });
-  const payload = await response.json().catch(() => null);
-  if (!response.ok || !payload) throw new Error(payload?.message ?? fallback);
-  return payload;
+function Header({ children }) {
+  return <header><div className="header-inner">
+    <a className="brand" href="/"><span className="brand-icon"><HeartPulse size={23} /></span>HealthTrack</a>
+    {children}
+  </div></header>;
 }
 
-function TrendChart({ days }) {
-  const width = 640;
-  const x = (index) => 34 + index * 582 / 29;
-  const y = (value) => 16 + (10 - value) * 19;
-  const segments = [];
-  let segment = [];
-  days.forEach(({ average }, index) => {
-    if (average === null) {
-      if (segment.length) segments.push(segment);
-      segment = [];
-    } else {
-      segment.push([x(index), y(average)]);
-    }
-  });
-  if (segment.length) segments.push(segment);
-  return (
-    <div className="chart">
-      <svg viewBox={`0 0 ${width} 225`} role="img" aria-label="Daily average severity over the last 30 days">
-        {[10, 7, 4, 1].map((value) => (
-          <g key={value}>
-            <text x="4" y={y(value) + 4}>{value}</text>
-            <line x1={34} x2={616} y1={y(value)} y2={y(value)} />
-          </g>
-        ))}
-        {[0, 7, 14, 21, 29].map((index) => (
-          <text key={index} x={x(index)} y="219" textAnchor="middle">
-            {dateLabel.format(new Date(days[index].date))}
-          </text>
-        ))}
-        {segments.map((points) => (
-          <polyline key={points[0][0]} points={points.map((point) => point.join(',')).join(' ')} />
-        ))}
-        {days.map(({ date, average }, index) => average !== null && (
-          <circle key={date} cx={x(index)} cy={y(average)} r="4.5">
-            <title>{`${dateLabel.format(new Date(date))}: ${average.toFixed(1)} / 10`}</title>
-          </circle>
-        ))}
-      </svg>
-    </div>
-  );
-}
-
-function Journal({ patientId }) {
-  const [logs, setLogs] = useState(null);
-  const [loadError, setLoadError] = useState('');
-  const [attempt, setAttempt] = useState(0);
-  const [description, setDescription] = useState('');
-  const [severity, setSeverity] = useState(null);
-  const [saving, setSaving] = useState(false);
-  const [feedback, setFeedback] = useState(null);
-
-  useEffect(() => {
-    const controller = new AbortController();
-    request(`/api/patients/${encodeURIComponent(patientId)}/symptoms`, { signal: controller.signal }, 'Could not load symptom history.')
-      .then(({ logs: history }) => {
-        if (!controller.signal.aborted) setLogs(history);
-      })
-      .catch((error) => {
-        if (!controller.signal.aborted) setLoadError(error.message);
-      });
-    return () => controller.abort();
-  }, [patientId, attempt]);
-
-  async function submit(event) {
-    event.preventDefault();
-    if (saving) return;
-    if (!description.trim() || severity === null) {
-      setFeedback({ error: true, message: !description.trim() ? 'Enter a symptom description.' : 'Select a severity from 1 to 10.' });
-      return;
-    }
-    setFeedback(null);
-    setSaving(true);
-    try {
-      const { log, message } = await request('/api/symptoms', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ patientId, description, severity }),
-      }, 'Could not save your symptom. Please try again.');
-      setLogs((previous) => [...previous, log].sort((a, b) => a.timestamp.localeCompare(b.timestamp) || a.id - b.id));
-      setDescription('');
-      setSeverity(null);
-      setFeedback({ message });
-    } catch (error) {
-      setFeedback({ error: true, message: error.message });
-    } finally {
-      setSaving(false);
-    }
-  }
-
-  const days = dailyAverages(logs ?? []);
-  const activeDays = days.filter(({ average }) => average !== null).length;
-  const recentLogs = (logs ?? []).filter(({ timestamp }) => timestamp.slice(0, 10) >= days[0].date && timestamp.slice(0, 10) <= days[29].date);
-  const average = recentLogs.length ? (recentLogs.reduce((sum, log) => sum + log.severity, 0) / recentLogs.length).toFixed(1) : '—';
-  const ready = logs !== null;
-
-  return (
-    <>
-      <div className="metrics">
-        {[
-          ['Total entries', ready ? logs.length : '—', 'All recorded symptoms', ClipboardList],
-          ['Average severity', ready ? average : '—', 'Out of 10 · last 30 days', Activity],
-          ['Days tracked', ready ? activeDays : '—', 'With entries · last 30 days', CalendarDays],
-        ].map(([label, value, detail, Icon]) => (
-          <div className="metric" key={label}>
-            <span className="icon-box"><Icon size={19} /></span>
-            <div><div className="metric-label">{label}</div><strong>{value}</strong><div className="muted small">{detail}</div></div>
-          </div>
-        ))}
-      </div>
-      <div className="workspace">
-        <section className="card" aria-labelledby="log-heading">
-          <div className="card-heading"><span className="icon-box"><Plus size={21} /></span><div><h2 id="log-heading">Log a symptom</h2><p>Capture how you’re feeling today.</p></div></div>
-          <form onSubmit={submit}>
-            <fieldset disabled={saving || !ready} className="entry-fields">
-              <label htmlFor="description">Symptom description</label>
-              <textarea id="description" maxLength={500} value={description} onChange={(event) => setDescription(event.target.value)} placeholder="e.g. A mild headache since this morning" />
-              <div className="character-count">{description.length} / 500</div>
-              <fieldset className="severity-field">
-                <legend>Severity</legend>
-                <div className="severity-options">
-                  {Array.from({ length: 10 }, (_, index) => index + 1).map((value) => (
-                    <label key={value}><input type="radio" name="severity" value={value} checked={severity === value} onChange={() => setSeverity(value)} /><span>{value}</span></label>
-                  ))}
-                </div>
-                <div className="severity-labels"><span>Mild</span><span>Severe</span></div>
-              </fieldset>
-              <button className="primary" type="submit"><Plus size={17} />{saving ? 'Saving…' : 'Save symptom'}</button>
-            </fieldset>
-            {feedback && <p className={feedback.error ? 'feedback error' : 'feedback success'} role={feedback.error ? 'alert' : 'status'}>{feedback.message}</p>}
-          </form>
-        </section>
-        <section className="card trends" aria-labelledby="trend-heading">
-          <div className="card-heading"><span className="icon-box"><ChartNoAxesCombined size={21} /></span><div><h2 id="trend-heading">Severity trend</h2><p>Daily average over the last 30 days</p></div></div>
-          <TrendChart days={days} />
-          {ready && !activeDays
-            ? <p className="chart-note">Log a symptom to see your first data point.</p>
-            : <p className="chart-note"><span className="legend-dot" /> Daily average severity <span className="chart-zone">Dates in UTC</span></p>}
-        </section>
-      </div>
-      <section className="card history" aria-labelledby="history-heading">
-        <div className="card-heading"><span className="icon-box"><ClipboardList size={21} /></span><div><h2 id="history-heading">Symptom history</h2><p>Entries appear in the order they were recorded.</p></div></div>
-        {loadError ? (
-          <div className="load-error">
-            <p role="alert">{loadError}</p>
-            <button className="secondary" type="button" onClick={() => { setLoadError(''); setAttempt(attempt + 1); }}>Retry</button>
-          </div>
-        ) : !ready ? <p role="status" className="muted">Loading symptoms…</p> : (
-          <div className="table-wrap"><table>
-            <thead><tr><th scope="col">Symptom</th><th scope="col">Severity</th><th scope="col">Logged at (UTC)</th></tr></thead>
-            <tbody>
-              {logs.map((log) => (
-                <tr key={log.id}>
-                  <td>{log.description}</td>
-                  <td><span className={`severity-tag level-${log.severity <= 3 ? 'low' : log.severity <= 6 ? 'mid' : 'high'}`}>{log.severity} / 10</span></td>
-                  <td><time dateTime={log.timestamp}>{timeLabel.format(new Date(log.timestamp))}</time></td>
-                </tr>
-              ))}
-              {!logs.length && <tr><td colSpan="3" className="empty">No symptoms logged for this patient yet.</td></tr>}
-            </tbody>
-          </table></div>
-        )}
+function SignIn({ onSignIn, openDemo }) {
+  const [role, setRole] = useState('patient');
+  const [register, setRegister] = useState(false);
+  const action = useAction();
+  const roleLabel = role === 'patient' ? 'patient' : 'doctor';
+  return <>
+    <Header>{openDemo && <button className="secondary" onClick={openDemo}>Open demo journal <ArrowRight size={15} /></button>}</Header>
+    <main className="entry-layout">
+      <section className="welcome">
+        <span className="welcome-icon"><HeartPulse size={34} /></span>
+        <h1>Your symptoms.<br />Your care team.</h1>
+        <p>Keep a record of how you feel, share updates with your doctor, and keep the conversation in one place.</p>
+        <div className="welcome-details">
+          <span><ClipboardList /> Track symptoms and severity over time</span>
+          <span><Users /> Connect with your care team</span>
+          <span><ShieldCheck /> Choose which records to share</span>
+        </div>
       </section>
-    </>
-  );
+      <section className="card auth-card">
+        <div className="role-switch" aria-label="Account role">
+          <button type="button" aria-pressed={role === 'patient'} disabled={action.busy} onClick={() => { setRole('patient'); action.setMessage(null); }}><UserRound size={17} /> Patient</button>
+          <button type="button" aria-pressed={role === 'doctor'} disabled={action.busy} onClick={() => { setRole('doctor'); action.setMessage(null); }}><Stethoscope size={17} /> Doctor</button>
+        </div>
+        <h2>{register ? 'Create a' : 'Sign in as a'} {roleLabel}{register && ' account'}</h2>
+        <form className="stack-form" onSubmit={(event) => {
+          event.preventDefault();
+          const fields = Object.fromEntries(new FormData(event.currentTarget));
+          action.run(() => send(`/api/auth/${register ? 'register' : 'login'}`, { ...fields, role }), ({ user }) => onSignIn(user));
+        }}>
+          <fieldset disabled={action.busy} className="stack-form">
+            {register && <label>Full name<input name="name" autoComplete="name" minLength={2} maxLength={100} required /></label>}
+            <label>Email<input name="email" type="email" autoComplete="username" maxLength={254} required /></label>
+            <label>Password<input name="password" type="password" autoComplete={register ? 'new-password' : 'current-password'} minLength={10} maxLength={128} required /></label>
+            {register && <p className="small">Use at least 10 characters.</p>}
+            {register && role === 'doctor' && <>
+              <label>Specialty<input name="specialty" minLength={2} maxLength={100} required /></label>
+              <label>Clinic or workplace<input name="workplace" maxLength={120} /></label>
+              <label>Professional bio<textarea name="bio" rows={2} maxLength={1000} /></label>
+            </>}
+            <button className="primary">{action.busy ? 'Please wait…' : register ? 'Create account' : 'Sign in'}</button>
+          </fieldset>
+          <Feedback message={action.message} />
+        </form>
+        <button className="text-button" disabled={action.busy} onClick={() => { setRegister(!register); action.setMessage(null); }}>
+          {register ? 'Already have an account? Sign in' : 'New to HealthTrack? Create an account'}
+        </button>
+      </section>
+    </main>
+  </>;
+}
+
+function demoJournalId() {
+  const id = new URLSearchParams(window.location.search).get('demo');
+  return id && /^[a-zA-Z0-9_-]{1,64}$/.test(id) ? id : null;
+}
+
+function Demo({ exit }) {
+  const [patientId, setPatientId] = useState(() => demoJournalId() ?? 'demo');
+  const [input, setInput] = useState(patientId);
+  const [message, setMessage] = useState('');
+  return <>
+    <Header><button className="secondary" onClick={exit}>Back to sign in</button></Header>
+    <main>
+      <div className="intro demo-intro">
+        <div><h1>Symptom journal</h1><p>Explore the journal with fictional entries.</p></div>
+        <form className="patient-form" onSubmit={(event) => {
+          event.preventDefault();
+          const selected = input.trim();
+          if (!/^[a-zA-Z0-9_-]{1,64}$/.test(selected)) return;
+          window.history.replaceState(null, '', `?demo=${encodeURIComponent(selected)}`);
+          setPatientId(selected);
+          setInput(selected);
+          setMessage(selected === patientId ? `You’re already viewing ${selected}.` : `Opened journal ${selected}.`);
+        }}>
+          <label htmlFor="patient"><UserRound size={16} /><span>Patient ID</span></label>
+          <input id="patient" value={input} onChange={(event) => { setInput(event.target.value); setMessage(''); }}
+            pattern={String.raw`[a-zA-Z0-9_\-]{1,64}`} maxLength={64} required />
+          <button className="secondary" type="submit" aria-label="Open patient journal" title="Open patient journal"><ArrowRight size={17} /></button>
+        </form>
+        <p className="active-patient" role="status">{message || `Viewing demo journal ${patientId}.`}</p>
+      </div>
+      <Journal key={patientId} patientId={patientId} />
+    </main>
+  </>;
+}
+
+function Dashboard({ user, updateUser }) {
+  const isDoctor = user.role === 'doctor';
+  const [tab, setTab] = useState(isDoctor ? 'Patients' : 'Symptom journal');
+  const action = useAction();
+  const tabs = isDoctor ? ['Patients'] : ['Symptom journal', 'Find a doctor', 'Care team', 'Health profile'];
+  return <>
+    <Header><div className="account-actions">
+      <span><UserRound size={16} /> <strong>{user.name}</strong></span>
+      <button className="secondary" disabled={action.busy} onClick={() => action.run(() => send('/api/auth/logout'), () => updateUser(null))}>
+        <LogOut size={15} /> Sign out
+      </button>
+    </div></Header>
+    <main>
+      <div className="intro">
+        <p className="dashboard-role">{isDoctor ? 'Doctor dashboard' : 'Patient dashboard'}</p>
+        <h1>{tab}</h1>
+        <p>{isDoctor ? 'Manage patient connections and review the updates they share.' : 'Track your symptoms, manage your health profile, and stay in touch with your care team.'}</p>
+      </div>
+      <Feedback message={action.message} />
+      {!isDoctor && <nav className="dashboard-nav" aria-label="Patient dashboard">
+        {tabs.map((label) => <button key={label} type="button" aria-current={tab === label ? 'page' : undefined} onClick={() => setTab(label)}>{label}</button>)}
+      </nav>}
+      {tab === 'Symptom journal' && <Journal patientId={user.id} />}
+      {tab === 'Find a doctor' && <Directory />}
+      {(tab === 'Care team' || tab === 'Patients') && <CareInbox user={user} />}
+      {tab === 'Health profile' && <PatientProfile user={user} updateUser={updateUser} />}
+    </main>
+  </>;
+}
+
+function Session({ session }) {
+  const [user, setUser] = useState(session.user);
+  const [demo, setDemo] = useState(() => session.allowDemo && Boolean(demoJournalId()));
+  function toggleDemo(value) {
+    window.history.replaceState(null, '', value ? '?demo=demo' : '/');
+    setDemo(value);
+  }
+  if (user) return <Dashboard key={user.id} user={user} updateUser={setUser} />;
+  if (demo) return <Demo exit={() => toggleDemo(false)} />;
+  return <SignIn onSignIn={setUser} openDemo={session.allowDemo ? () => toggleDemo(true) : null} />;
 }
 
 function App() {
-  const [patientId, setPatientId] = useState('demo');
-  const [input, setInput] = useState(patientId);
-
-  return (
-    <>
-      <header>
-        <div className="header-inner">
-          <a className="brand" href="/"><span className="brand-icon"><HeartPulse size={23} /></span>HealthTrack</a>
-          <form className="patient-form" onSubmit={(event) => { event.preventDefault(); setPatientId(input); }}>
-            <label htmlFor="patient"><UserRound size={16} /> <span>Patient ID</span></label>
-            <input id="patient" value={input} onChange={(event) => setInput(event.target.value)} pattern="[a-zA-Z0-9_\-]{1,64}" title="Use 1–64 letters, numbers, underscores or hyphens" maxLength={64} required />
-            <button className="secondary" type="submit" aria-label="Open patient journal" title="Open patient journal"><ArrowRight size={17} /></button>
-          </form>
-        </div>
-      </header>
-      <main>
-        <div className="intro"><h1>Symptom journal</h1><p>Track how you feel over time and bring a clearer picture to your next appointment.</p><p className="active-patient">Viewing patient <strong>{patientId}</strong></p></div>
-        <Journal key={patientId} patientId={patientId} />
-      </main>
-    </>
-  );
+  const resource = useResource('/api/auth/session');
+  if (!resource.data) return <><Header /><main><Resource resource={resource}>{() => null}</Resource></main></>;
+  return <Session session={resource.data} />;
 }
 
 createRoot(document.getElementById('root')).render(<App />);
