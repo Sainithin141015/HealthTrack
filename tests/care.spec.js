@@ -25,10 +25,7 @@ test('patient shares selected symptoms and history, and doctor replies', async (
     await patient.getByRole('radio', { name: '4', exact: true }).check();
     await patient.getByRole('button', { name: 'Save symptom' }).click();
     await expect(patient.getByText('Symptom logged successfully.')).toBeVisible();
-    await patient.getByRole('button', { name: 'Health profile' }).click();
-    await patient.getByLabel('Medical history').fill('Fictional history');
-    await patient.getByRole('button', { name: 'Save medical history' }).click();
-    await expect(patient.getByText('Medical history saved.')).toBeVisible();
+    await expect(patient.getByRole('button', { name: 'Health profile' })).toHaveCount(0);
 
     await patient.getByRole('button', { name: 'Find a doctor', exact: true }).click();
     await expect(patient.getByText('Meadow Clinic')).toBeVisible();
@@ -45,7 +42,7 @@ test('patient shares selected symptoms and history, and doctor replies', async (
     await patient.getByLabel('Update title').fill('Weekly check-in');
     await patient.getByLabel('Health note').fill('It happened after a walk.');
     await patient.getByRole('checkbox', { name: /Mild headache/ }).check();
-    await patient.getByLabel('Include saved medical history').check();
+    await patient.getByLabel('Medical history (optional)').fill('Fictional history');
     await patient.getByRole('button', { name: 'Send update' }).click();
     await expect(patient.getByRole('heading', { name: 'Weekly check-in' })).toBeVisible();
 

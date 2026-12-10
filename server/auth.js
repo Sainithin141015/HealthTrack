@@ -19,7 +19,7 @@ export function requireRole(role) {
 
 export function mountAuth(app, db, { allowDemo, secureCookies, authAttemptLimit = 30 }) {
   const cookieOptions = { httpOnly: true, sameSite: 'strict', secure: secureCookies, path: '/' };
-  const fields = 'id, role, name, specialty, workplace, bio, medicalHistory';
+  const fields = 'id, role, name, specialty, workplace, bio';
   const byId = db.prepare(`SELECT ${fields} FROM users WHERE id = ?`);
   const byEmail = db.prepare('SELECT id, role, passwordHash FROM users WHERE email = ?');
   const session = db.prepare('SELECT userId FROM sessions WHERE tokenHash = ? AND expires > ?');

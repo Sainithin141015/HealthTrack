@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { ArrowRight, ClipboardList, HeartPulse, LogOut, ShieldCheck, Stethoscope, UserRound, Users } from 'lucide-react';
 import { Journal } from './journal.jsx';
-import { CareInbox, Directory, Feedback, PatientProfile, Resource, useAction, useResource } from './care.jsx';
+import { CareInbox, Directory, Feedback, Resource, useAction, useResource } from './care.jsx';
 import { send } from './api.js';
 import './style.css';
 
@@ -99,15 +99,15 @@ function Demo({ exit }) {
   </>;
 }
 
-function Dashboard({ user, updateUser }) {
+function Dashboard({ user, onSignOut }) {
   const isDoctor = user.role === 'doctor';
   const [tab, setTab] = useState(isDoctor ? 'Patients' : 'Symptom journal');
   const action = useAction();
-  const tabs = isDoctor ? ['Patients'] : ['Symptom journal', 'Find a doctor', 'Care team', 'Health profile'];
+  const tabs = isDoctor ? ['Patients'] : ['Symptom journal', 'Find a doctor', 'Care team'];
   return <>
     <Header><div className="account-actions">
       <span><UserRound size={16} /> <strong>{user.name}</strong></span>
-      <button className="secondary" disabled={action.busy} onClick={() => action.run(() => send('/api/auth/logout'), () => updateUser(null))}>
+      <button className="secondary" disabled={action.busy} onClick={() => action.run(() => send('/api/auth/logout'), onSignOut)}>
         <LogOut size={15} /> Sign out
       </button>
     </div></Header>
@@ -115,7 +115,7 @@ function Dashboard({ user, updateUser }) {
       <div className="intro">
         <p className="dashboard-role">{isDoctor ? 'Doctor dashboard' : 'Patient dashboard'}</p>
         <h1>{tab}</h1>
-        <p>{isDoctor ? 'Manage patient connections and review the updates they share.' : 'Track your symptoms, manage your health profile, and stay in touch with your care team.'}</p>
+        <p>{isDoctor ? 'Manage patient connections and review the updates they share.' : 'Track your symptoms and stay in touch with your care team.'}</p>
       </div>
       <Feedback message={action.message} />
       {!isDoctor && <nav className="dashboard-nav" aria-label="Patient dashboard">
@@ -124,7 +124,6 @@ function Dashboard({ user, updateUser }) {
       {tab === 'Symptom journal' && <Journal patientId={user.id} />}
       {tab === 'Find a doctor' && <Directory />}
       {(tab === 'Care team' || tab === 'Patients') && <CareInbox user={user} />}
-      {tab === 'Health profile' && <PatientProfile user={user} updateUser={updateUser} />}
     </main>
   </>;
 }
@@ -136,7 +135,7 @@ function Session({ session }) {
     window.history.replaceState(null, '', value ? '?demo=demo' : '/');
     setDemo(value);
   }
-  if (user) return <Dashboard key={user.id} user={user} updateUser={setUser} />;
+  if (user) return <Dashboard key={user.id} user={user} onSignOut={() => setUser(null)} />;
   if (demo) return <Demo exit={() => toggleDemo(false)} />;
   return <SignIn onSignIn={setUser} openDemo={session.allowDemo ? () => toggleDemo(true) : null} />;
 }

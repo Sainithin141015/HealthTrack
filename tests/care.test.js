@@ -46,7 +46,6 @@ test('only the connected recipients see selected health records and can reply', 
     await addLog(patient.cookie, 'Private symptom');
     const { log: unrelated } = await addLog(otherPatient.cookie, 'Other patient symptom');
 
-    await call('/care/medical-history', { cookie: patient.cookie, body: { medicalHistory: 'Fictional past surgery' }, method: 'PUT' });
     const { doctors } = await call('/care/doctors', { cookie: patient.cookie });
     assert.deepEqual(doctors.map(({ name }) => name), ['Avery', 'Taylor']);
     assert.ok(doctors.every((entry) => !('email' in entry) && !('medicalHistory' in entry)));
@@ -61,15 +60,15 @@ test('only the connected recipients see selected health records and can reply', 
     await decision(patient.cookie, connectionPath, 'accepted', 403);
     await decision(stranger.cookie, `/care/connections/${rejected.connection.id}`, 'declined');
 
-    const update = { title: 'Weekly update', note: 'Question for my doctor', includeHistory: true, symptomIds: [shared.id] };
+    const update = { title: 'Weekly update', note: 'Question for my doctor', medicalHistory: '  Fictional past surgery  ', symptomIds: [shared.id] };
     await call(sharesPath, { cookie: patient.cookie, body: update, status: 404 });
     await decision(doctor.cookie, connectionPath, 'accepted');
     await call(patientJournal, { cookie: doctor.cookie, status: 403 });
     await call(sharesPath, { cookie: patient.cookie, body: { ...update, symptomIds: [unrelated.id] }, status: 404 });
     await call(`/care/connections/${rejected.connection.id}/shares`, { cookie: patient.cookie, body: update, status: 404 });
+    await call(sharesPath, { cookie: patient.cookie, body: { ...update, medicalHistory: 'x'.repeat(2001) }, status: 400 });
     const { id } = await call(sharesPath, { cookie: patient.cookie, body: update, status: 201 });
     await call(sharesPath, { cookie: patient.cookie, body: update, status: 201 });
-    await call('/care/medical-history', { cookie: patient.cookie, body: { medicalHistory: 'New private detail' }, method: 'PUT' });
 
     const { trend } = await call(sharesPath, { cookie: doctor.cookie });
     assert.deepEqual(trend.map((entry) => entry.id), [shared.id]);

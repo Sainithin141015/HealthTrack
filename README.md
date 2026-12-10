@@ -32,7 +32,7 @@ For frontend development, run `npm start` in one terminal and `npm run dev` in a
 1. Register with the **Doctor** role and fill in the specialty and optional workplace and bio.
 2. Register in another browser session with the **Patient** role. Open **Find a doctor**, review the profile, and request a connection. The **Care team** page shows the request status.
 3. In the doctor dashboard, open **Patient connections** and accept or decline the request.
-4. In the patient dashboard, log symptoms and optionally save medical history under **Health profile**. Open the accepted connection under **Care team**, select **Share health update**, and choose the symptom entries, optional saved history, or health note to send.
+4. In the patient dashboard, log symptoms. Open the accepted connection under **Care team**, select **Share health update**, and choose the symptom entries and add any health notes or medical history you want to share.
 5. In the doctor dashboard, select **View patient** and open the shared update. Review the data and use **Send reply**. Both people can keep replying in the same conversation. Use **Refresh** to check for new updates or replies.
 
 ## Key decisions
@@ -40,7 +40,7 @@ For frontend development, run `npm start` in one terminal and `npm run dev` in a
 - **Patient journal**. SQLite stores descriptions, integer severity from 1 to 10, and UTC timestamps. The history query sorts oldest first and uses the entry ID to break timestamp ties. The React form preserves the draft when submission fails.
 - **Trends**. The chart shows one arithmetic mean per day across the current UTC date and the preceding 29 dates. Days without entries are gaps. The doctor’s chart uses distinct entries shared with that doctor. Sharing the same entry in multiple updates counts it once.
 - **Accounts**. Roles are stored on the account and checked on the server. Passwords use salted scrypt hashes. Sessions use opaque tokens in HTTP-only, same-site cookies, and the server stores only token hashes. Sessions expire after seven days, and sign-out revokes the active token.
-- **Sharing**. An accepted connection enables a patient to send an update. The connection alone grants no access to the private journal. The doctor sees selected symptom entries, the patient’s note, and a snapshot of medical history if the patient includes it. Only the two participants can open or reply to that update.
+- **Sharing**. An accepted connection enables a patient to send an update. The connection alone grants no access to the private journal. The doctor sees selected symptom entries, the patient’s note, and any medical history entered in that update. Only the two participants can open or reply to that update.
 - **Local data**. Normal mode uses `data/healthtrack.sqlite`; the optional demo uses `data/healthtrack-demo.sqlite`. The server adds new tables to existing database files and preserves prior rows. Older unsigned journal IDs are not automatically linked to registered accounts. `DATABASE_PATH` overrides the database path.
 - **Demo scope**. Use fictional data. Doctor registrations are self-reported, and the app binds to localhost by default. `SECURE_COOKIES=1` enables secure cookies when running behind HTTPS.
 
@@ -57,7 +57,6 @@ Account sign-in and registration return a session cookie. Signed-in patients may
 | `GET /api/care/doctors` | List doctor profiles and request statuses for a patient. |
 | `GET/POST /api/care/connections` | List connections or request a doctor connection. |
 | `PUT /api/care/connections/:id` | Accept or decline an incoming request as its recipient. |
-| `PUT /api/care/medical-history` | Save the patient’s private medical history. |
 | `GET/POST /api/care/connections/:id/shares` | List health updates or send a new one. |
 | `GET /api/care/shares/:id` | Read a shared update and replies. |
 | `POST /api/care/shares/:id/replies` | Reply to an update as one of its participants. |

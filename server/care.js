@@ -32,7 +32,6 @@ export function createCareRouter(db) {
     UPDATE connections SET status = ?
     WHERE id = ? AND doctorId = ? AND status = 'pending' RETURNING status
   `);
-  const saveHistory = db.prepare('UPDATE users SET medicalHistory = ? WHERE id = ?');
   const ownedConnection = db.prepare("SELECT id FROM connections WHERE id = ? AND patientId = ? AND status = 'accepted'");
   const ownedSymptom = db.prepare('SELECT id FROM symptom_logs WHERE id = ? AND patientId = ?');
   const addShare = db.prepare(`
@@ -93,13 +92,6 @@ export function createCareRouter(db) {
     res.json({ connection });
   });
 
-  router.put('/medical-history', patient, (req, res) => {
-    const { medicalHistory } = req.body ?? {};
-    if (!validText(medicalHistory, 0, 2000)) return res.status(400).json({ message: 'Medical history can contain up to 2,000 characters.' });
-    saveHistory.run(medicalHistory.trim(), req.user.id);
-    res.json({ medicalHistory: medicalHistory.trim(), message: 'Medical history saved.' });
-  });
-
   router.get('/connections/:id/shares', (req, res) => {
     if (!readableConnection.get(req.params.id, req.user.id, req.user.id)) return missing(res);
     const start = new Date();
@@ -114,20 +106,19 @@ export function createCareRouter(db) {
   router.post('/connections/:id/shares', patient, (req, res) => {
     const connection = ownedConnection.get(req.params.id, req.user.id);
     if (!connection) return missing(res);
-    const { title, note = '', includeHistory = false, symptomIds = [] } = req.body ?? {};
-    if (!validText(title, 1, 120) || !validText(note, 0, 2000) || typeof includeHistory !== 'boolean'
+    const { title, note = '', medicalHistory = '', symptomIds = [] } = req.body ?? {};
+    if (!validText(title, 1, 120) || !validText(note, 0, 2000) || !validText(medicalHistory, 0, 2000)
       || !Array.isArray(symptomIds) || symptomIds.length > 50 || symptomIds.some((id) => !Number.isSafeInteger(id) || id < 1)) {
-      return res.status(400).json({ message: 'Add a title, keep notes under 2,000 characters, and select up to 50 symptoms.' });
+      return res.status(400).json({ message: 'Add a title, limit the note and medical history to 2,000 characters each, and select up to 50 symptoms.' });
     }
-    const medicalHistory = includeHistory ? req.user.medicalHistory : '';
-    if (!note.trim() && !medicalHistory && !symptomIds.length) {
+    if (!note.trim() && !medicalHistory.trim() && !symptomIds.length) {
       return res.status(400).json({ message: 'Include symptoms, medical history, or a health note to share.' });
     }
     const selected = [...new Set(symptomIds)];
     if (selected.some((id) => !ownedSymptom.get(id, `account:${req.user.id}`))) return missing(res);
     db.exec('BEGIN IMMEDIATE');
     try {
-      const { id } = addShare.get(connection.id, title.trim(), note.trim(), medicalHistory, now());
+      const { id } = addShare.get(connection.id, title.trim(), note.trim(), medicalHistory.trim(), now());
       for (const symptomId of selected) addSymptom.run(id, symptomId);
       db.exec('COMMIT');
       res.status(201).json({ id, message: 'Health update sent.' });

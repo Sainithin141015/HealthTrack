@@ -91,28 +91,6 @@ export function Directory() {
   );
 }
 
-export function PatientProfile({ user, updateUser }) {
-  const [history, setHistory] = useState(user.medicalHistory);
-  const action = useAction();
-  return <section className="card narrow-card">
-    <Heading icon={ClipboardPlus} title="My health profile">{user.name}</Heading>
-    <form className="stack-form" onSubmit={(event) => {
-      event.preventDefault();
-      action.run(() => send('/api/care/medical-history', { medicalHistory: history }, 'PUT'), (result) => {
-        setHistory(result.medicalHistory);
-        updateUser({ ...user, medicalHistory: result.medicalHistory });
-        action.setMessage({ text: result.message });
-      });
-    }}>
-      <label htmlFor="medical-history">Medical history</label>
-      <p id="history-help">Add relevant past conditions, medications, or allergies. You can choose to include this history in an update to your doctor.</p>
-      <textarea id="medical-history" aria-describedby="history-help" rows={6} maxLength={2000} value={history} disabled={action.busy} onChange={(event) => setHistory(event.target.value)} />
-      <button className="primary" disabled={action.busy}>Save medical history</button>
-      <Feedback message={action.message} />
-    </form>
-  </section>;
-}
-
 export function CareInbox({ user }) {
   const resource = useResource('/api/care/connections');
   const action = useAction();
@@ -216,7 +194,7 @@ function ShareForm({ user, endpoint, cancel, onSent }) {
     const fields = new FormData(event.currentTarget);
     action.run(() => send(endpoint, {
       title: fields.get('title'), note: fields.get('note'),
-      includeHistory: fields.has('includeHistory'), symptomIds,
+      medicalHistory: fields.get('medicalHistory'), symptomIds,
     }), ({ id }) => onSent(id));
   }}>
     <fieldset disabled={action.busy} className="stack-form">
@@ -224,6 +202,8 @@ function ShareForm({ user, endpoint, cancel, onSent }) {
       <input name="title" id="update-title" maxLength={120} required />
       <label htmlFor="update-note">Health note</label>
       <textarea name="note" id="update-note" maxLength={2000} rows={3} placeholder="Add context or a question for your doctor" />
+      <label htmlFor="update-history">Medical history (optional)</label>
+      <textarea name="medicalHistory" id="update-history" maxLength={2000} rows={3} />
       <h3>Choose symptom entries</h3>
       <Resource resource={resource}>{({ logs }) => logs.length ? <div className="symptom-picker">
         {[...logs].reverse().map((log) => <label className="checkbox-row" key={log.id}>
@@ -235,7 +215,6 @@ function ShareForm({ user, endpoint, cancel, onSent }) {
           <span>{log.description}<small>{log.severity} / 10 · {localTime(log.timestamp)}</small></span>
         </label>)}
       </div> : <p>No entries in your journal yet.</p>}</Resource>
-      {user.medicalHistory && <label className="checkbox-row"><input type="checkbox" name="includeHistory" /> Include saved medical history</label>}
       <div className="row-actions"><button className="primary compact">Send update</button><button type="button" className="secondary" onClick={cancel}>Cancel</button></div>
     </fieldset>
     <Feedback message={action.message} />
