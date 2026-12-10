@@ -75,6 +75,8 @@ Set `CHROMIUM_PATH` to use an installed Chromium executable. Automated tests cov
 
 [DEMO.md](DEMO.md) contains a narrated screen-share outline and a short code tour.
 
-## AI usage
+## AI Usage
 
-OpenAI Codex helped implement the SQLite model, Express API, React dashboards, trend charts, and tests. It also updated the documentation. Codex verified the production build, ran the API and trend tests, and exercised the full patient and doctor flow in Chromium with fictional accounts and records.
+OpenAI Codex was used as a development assistance tool during the project. It helped with selected implementation tasks, including refining code, troubleshooting errors, suggesting improvements to the SQLite database, Express APIs, React components, dashboards, and test cases.
+
+The overall application design, requirements, feature selection, integration, and development decisions were handled by me. I reviewed and modified AI-generated suggestions to ensure they aligned with the project requirements. I also tested the application, verified the API functionality, checked the production build, and validated the patient and doctor workflows using fictional data.
